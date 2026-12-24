@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude usage</title>
+<script>
+// Runs before the page is drawn, so a saved theme doesn't flash the wrong colours.
+try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+</script>
+<style>
+:root { color-scheme: light dark;  /* follows the system unless data-theme is set */
+  --page:light-dark(#f6f6f5, #111);
+  --surface:light-dark(#fff, #191919);
+  --text:light-dark(#191919, #efefef);
+  --muted:light-dark(#666, #9c9c9c);
+  --grid:light-dark(#e6e6e4, #303030);
+  --accent:light-dark(#d97757, #d97757);
+  --second:light-dark(#257de0, #338ced);
+  --empty:light-dark(#dededb, #3a3a3a);
+  --track:light-dark(#f6ddd3, #4d2a1e);
+  --warn:light-dark(#e0a000, #f2b824);
+  --warn-track:light-dark(#faebc4, #4a3a09);
+  --bad:light-dark(#c62f30, #eb6263);
+  --bad-track:light-dark(#f8d3d3, #552223);
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--text); font:15px/1.5 -apple-system,system-ui,sans-serif; }
+main { max-width:960px; margin:0 auto; padding:32px 20px 56px; }
+header { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center; margin-bottom:20px; }
+h1 { font-size:22px; margin:0; } h2 { font-size:15px; margin:0; }
+p { margin:0; } .muted { color:var(--muted); font-size:13px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:16px; margin-bottom:16px; }
+.card { background:var(--surface); border:1px solid var(--grid); border-radius:10px; padding:20px; min-width:0; }
+.big { font-size:44px; font-weight:600; line-height:1.2; margin:4px 0 8px; }
+.meter { height:8px; border-radius:4px; background:var(--track); overflow:hidden; margin-bottom:12px; }
+.meter i { display:block; height:100%; border-radius:4px; background:var(--accent); }
+.warn .meter { background:var(--warn-track); } .warn .meter i { background:var(--warn); }
+.bad .meter { background:var(--bad-track); } .bad .meter i { background:var(--bad); }
+svg { display:block; width:100%; height:auto; margin-top:12px; overflow:visible; }
+svg text { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.bar { fill:var(--accent); } 
+.head { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:start; } .verdict { font-size:20px; font-weight:600; margin:14px 0 2px; } h3 { font-size:14px; font-weight:600; margin:22px 0 0; } .hit { fill:transparent; outline:none; } .hit:hover + .bar, .hit:focus + .bar { opacity:.7; }
+table { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+th { text-align:left; font-weight:500; color:var(--muted); font-size:13px; }
+th,td { padding:6px 0; border-bottom:1px solid var(--grid); overflow-wrap:anywhere; } th:first-child,td:first-child { min-width:84px; }
+th:not(:first-child),td:not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; padding-left:12px; white-space:nowrap; } th:not(:first-child) { white-space:normal; overflow-wrap:normal; vertical-align:bottom; }
+form { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-top:12px; }
+label { font-size:13px; color:var(--muted); display:grid; gap:4px; }
+input,select,button { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--muted); border-radius:6px; padding:6px 10px; }
+input { width:130px; } form select { height:38px; } form input, form button { height:38px; } button { background:var(--text); color:var(--surface); border-color:var(--text); cursor:pointer; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+details { margin-top:12px; } summary { cursor:pointer; font-size:13px; color:var(--muted); }
+#tip { position:fixed; pointer-events:none; background:var(--text); color:var(--surface); padding:6px 10px; border-radius:6px; font-size:13px; white-space:pre-line; }
+.bar.now { fill:var(--surface); stroke:var(--accent); stroke-width:1.5; } .bar.unused { fill:var(--empty); } .bar.second { fill:var(--second); }
+[role=tablist] { display:flex; gap:4px; border-bottom:1px solid var(--grid); margin-bottom:20px; }
+[role=tab] { background:none; color:var(--muted); border:0; border-bottom:2px solid transparent; border-radius:0; padding:8px 14px; }
+[role=tab][aria-selected=true] { color:var(--text); border-color:var(--accent); font-weight:600; }
+[hidden] { display:none !important; } .card.solo { margin-bottom:16px; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:8px; font-size:13px; color:var(--muted); }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+.mid { font-size:30px; font-weight:600; line-height:1.3; margin:2px 0 4px; }
+.scroll { overflow-x:auto; } a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header><div><h1>Claude usage</h1><p class="muted" id="status" role="status">Loading…</p></div>
+    <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
+  <div role="tablist" aria-label="Views">
+    <button role="tab" id="tab-now" aria-controls="now">Now</button>
+    <button role="tab" id="tab-history" aria-controls="history">History</button>
+    <button role="tab" id="tab-money" aria-controls="money">Money</button>
+  </div>
+
+  <div role="tabpanel" id="now" aria-labelledby="tab-now">
+    <section class="grid" id="limits" aria-label="Plan limits, all Claude apps"></section>
+    <p class="muted">Limits cover the Claude app and Claude Code together, and update when Claude Code replies.</p>
+    <div class="head" style="margin:28px 0 12px"><h2>Daily detail</h2>
+      <label>Period <select id="days"><option value="7">Last 7 days</option><option value="14" selected>Last 14 days</option><option value="30">Last 30 days</option></select></label></div>
+    <section class="grid">
+      <div class="card"><h2>All Claude usage per day</h2><p class="muted">Points of the weekly limit, dated when a reading saw them</p><div id="points"></div></div>
+      <div class="card"><h2>Claude Code per day</h2><p class="muted">API-equivalent value on this computer, not a bill</p><div id="value"></div></div>
+    </section>
+    <section class="grid">
+      <div class="card"><h2>Claude Code by project</h2><div id="projects"></div></div>
+      <div class="card"><h2>Claude Code by model</h2><div id="models"></div></div>
+    </section>
+    <details class="card"><summary>Daily figures as a table</summary><div id="table"></div></details>
+  </div>
+
+  <div role="tabpanel" id="history" aria-labelledby="tab-history" hidden>
+    <section class="card solo">
+      <div class="head"><h2>Are you using your plan?</h2>
+        <label>Show <select id="span"><option value="7">Last week</option><option value="30" selected>Last month</option><option value="182">Last half year</option><option value="365">Last year</option></select></label></div>
+      <p class="verdict" id="verdict"></p><p class="muted" id="why"></p>
+      <h3 id="usedtitle"></h3>
+      <div class="legend" id="usedlegend"></div><div id="weekly"></div>
+      <details><summary>These figures as a table</summary><div id="weektable"></div></details>
+    </section>
+    <section class="card solo"><h2>By month</h2><p class="muted">Allowance is the average of the weeks that ended in the month</p><div id="months"></div></section>
+    <section class="card solo"><h2>When you use Claude Code</h2><p class="muted" id="busywhy"></p><div id="busy"></div></section>
+    <p class="muted">Download as CSV: <a href="/export/weekly.csv">weekly history</a>, <a href="/export/daily.csv">daily history</a></p>
+  </div>
+
+  <div role="tabpanel" id="money" aria-labelledby="tab-money" hidden>
+    <section class="card solo">
+      <h2>Is your plan paying for itself?</h2>
+      <p class="verdict" id="moneyverdict"></p><p class="muted" id="moneywhy"></p>
+      <form id="plan">
+        <label>Price per month, US$ <input name="amount" type="number" min="0.01" step="any" required></label>
+        <button>Save price</button>
+      </form>
+      <p class="muted" id="planmsg" role="status" style="margin-top:8px"></p>
+    </section>
+    <section class="grid" id="tiles"></section>
+    <section class="card solo"><h2>What your usage would cost through the API, per week</h2>
+      <div class="legend" id="moneylegend"></div><div id="moneychart"></div>
+      <details><summary>Weekly money as a table</summary><div id="moneytable"></div></details></section>
+    <details class="card"><summary>How these are worked out</summary>
+      <p class="muted" style="margin-top:8px">Claude Code figures use real token counts at API list prices. The Claude app doesn't share its token counts, so the tracker learns what 1% of your limit is worth while you work in Claude Code, then values the rest of your usage at that rate. It improves by itself as you use Claude Code. It assumes app use counts towards your limit in the same way, and includes Claude Code on other computers. Unused allowance is only a loss if you had work for Claude to do.</p></details>
+  </div>
+</main>
+<div id="tip" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function svg(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+const usd = v => "$" + v.toFixed(2);
+const compact = v => new Intl.NumberFormat("en", {notation: "compact", maximumFractionDigits: 1}).format(v);
+const dayName = d => new Date(d + "T12:00").toLocaleDateString("en", {month: "short", day: "numeric"});
+const when = t => new Date(t * 1000).toLocaleString("en", {weekday: "short", hour: "numeric", minute: "2-digit"});
+function span(s) { const m = Math.max(0, Math.round(s / 60)), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return d ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${m}m`; }
+
+function limitCard(l, r) {
+  const card = el("div", {className: "card"}, el("h2", {textContent: l.label + " limit"}));
+  if (l.state !== "live") {
+    card.append(el("p", {className: "big", textContent: "–"}), el("p", {className: "muted", textContent:
+      l.state === "none" ? "No reading yet. Run the install command, then use Claude Code."
+        : "This window has reset. The next reading will show usage since then."}));
+    return card;
+  }
+  const level = l.pct >= 90 ? "bad" : l.pct >= 75 ? "warn" : "";
+  if (level) card.classList.add(level);
+  const fill = el("i"); fill.style.width = Math.min(l.pct, 100) + "%";
+  card.append(el("p", {className: "big", textContent: Math.round(l.pct) + "%"}), el("div", {className: "meter"}, fill));
+  if (level) card.append(el("p", {textContent: level === "bad" ? "⚠ Nearly used up" : "⚠ Running high"}));
+  card.append(el("p", {textContent: `Resets ${when(l.resets_at)}, in ${span(l.resets_at - r.now)}`}));
+  if (l.projected) card.append(el("p", {textContent: l.projected >= 100
+    ? "At this pace you'll reach the limit before it resets" : `On pace for about ${Math.round(l.projected)}% by the reset`}));
+  const s = r.split[l.window];
+  if (s) card.append(el("p", {textContent: `About ${Math.round(s.code)}% Claude Code, ${Math.round(l.pct) - Math.round(s.code)}% Claude app (${s.early ? "early " : ""}estimate)`}));
+  card.append(el("p", {className: "muted", textContent: `Read ${span(r.now - l.ts)} ago ${l.source === "manual" ? "by hand" : "via Claude Code"}`}));
+  return card;
+}
+
+function tip(e, text) {
+  const t = $("tip"); t.textContent = text; t.hidden = false;
+  const b = e.target.getBoundingClientRect();
+  t.style.left = Math.max(4, Math.min(b.x + b.width / 2 - t.offsetWidth / 2, innerWidth - t.offsetWidth - 4)) + "px";
+  t.style.top = Math.max(4, b.y - t.offsetHeight - 4) + "px";
+}
+
+// series: [{key, cls}] stacked bottom to top. opts: top (fixed axis maximum), line ({value}).
+function bars(target, days, series, fmt, detail, opts = {}) {
+  const W = $(target).clientWidth || 420, H = 190, L = 44, B = 22, T = 14;
+  const total = d => series.reduce((a, s) => a + (d[s.key] || 0), 0);
+  const peak = Math.max(...days.map(total)), max = opts.top || (peak ? Math.max(peak, opts.line ? opts.line.value : 0) : 0);
+  if (!max) { $(target).replaceChildren(el("p", {className: "muted", style: "padding:48px 0;text-align:center", textContent: "Nothing recorded in this period yet"})); return; }
+  const raw = max / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = opts.top ? max / 4 : [1, 2, 5, 10].map(n => n * mag).find(n => n >= raw), top = opts.top || Math.ceil(max / step) * step;
+  const s = svg("svg", {viewBox: `0 0 ${W} ${H}`, role: "group"}), y = v => T + (H - B - T) * (1 - v / top), base = y(0);
+  for (let v = 0; v <= top + step / 2; v += step) {
+    s.append(svg("line", {x1: L, x2: W, y1: y(v), y2: y(v), stroke: "var(--grid)"}));
+    const t = svg("text", {x: L - 6, y: y(v) + 4, "text-anchor": "end"}); t.textContent = fmt(v, step); s.append(t);
+  }
+  const slot = (W - L) / days.length, w = Math.max(2, Math.min(24, slot - 2)), every = Math.ceil(days.length / Math.max(3, Math.floor((W - L) / 65)));
+  days.forEach((d, i) => {
+    const x = L + slot * i, bx = x + (slot - w) / 2, text = detail(d);
+    const hit = svg("rect", {class: "hit", x, y: T, width: slot, height: base - T, tabindex: 0, role: "img", "aria-label": text.replaceAll("\n", ", ")});
+    hit.onpointerenter = hit.onfocus = e => tip(e, text); hit.onpointerleave = hit.onblur = () => $("tip").hidden = true;
+    s.append(hit);
+    const shown = series.filter(p => d[p.key] > 0); let sum = 0;
+    shown.forEach((p, n) => {
+      const bottom = y(sum) - (n ? 2 : 0); sum += d[p.key];
+      const up = Math.min(y(sum), bottom - 1), r = n === shown.length - 1 ? Math.min(4, w / 2, bottom - up) : 0;
+      s.append(svg("path", {class: "bar " + (d.current && !n ? "now" : p.cls || ""), "pointer-events": "none",
+        d: `M${bx},${bottom}V${up + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${bottom}Z`}));
+    });
+    if (opts.top && d.unknown) { const t = svg("text", {x: x + slot / 2, y: base - 6, "text-anchor": "middle", "pointer-events": "none"}); t.textContent = "?"; s.append(t); }
+    if ((days.length - 1 - i) % every === 0) { const t = svg("text", {x: x + slot / 2, y: H - 4, "text-anchor": "middle"}); t.textContent = dayName(d.day); s.append(t); }
+  });
+  if (opts.line) {
+    const ly = y(opts.line.value);
+    s.append(svg("line", {x1: L, x2: W, y1: ly, y2: ly, stroke: "var(--text)", "stroke-dasharray": "4 3", "pointer-events": "none"}));
+  }
+  $(target).replaceChildren(s);
+}
+function legend(target, items) {
+  $(target).replaceChildren(...items.map(([name, style]) => { const i = el("i"); i.style.cssText = style; return el("span", {}, i, name); }));
+}
+function table(target, heads, rows) {
+  $(target).replaceChildren(rows.length ? el("table", {}, el("thead", {}, el("tr", {}, ...heads.map(h => el("th", {textContent: h})))),
+    el("tbody", {}, ...rows.map(r => el("tr", {}, ...r.map(c => el("td", {textContent: c})))))) : el("p", {className: "muted", textContent: "No Claude Code activity in this period"}));
+}
+
+const CURRENT = "background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--accent)";
+const VERDICT = {
+  under: "You're under-using your plan", good: "You're making good use of your plan",
+  near: "You're using most of your plan", unclear: "Looks low, but some readings are missing"};
+const dollarAxis = (v, step) => "$" + v.toFixed(step < 1 ? 2 : 0);
+const withDays = list => list.map(w => ({...w, day: new Date(w.start * 1000).toLocaleDateString("en-CA"),
+  unknown: w.pct === null, unused: w.pct === null || w.current ? 0 : Math.max(0, 100 - w.pct)}));
+const used = w => w.pct === null ? "No reading" : `${w.partial ? "At least " : ""}${Math.round(w.pct)}%${w.current ? " so far" : ""}`;
+
+function drawNow(r) {
+  bars("points", r.days, [{key: "points"}], v => +v.toFixed(1) + "%", d => `${dayName(d.day)}\n${d.points.toFixed(1)}% of weekly limit`);
+  bars("value", r.days, [{key: "value"}], dollarAxis, d => `${dayName(d.day)}\n${usd(d.value)}, ${d.messages} messages`);
+  const rows = g => g.slice(0, 8).map(p => [p.name, p.messages, usd(p.value)]);
+  table("projects", ["Project", "Messages", "Value"], rows(r.projects));
+  table("models", ["Model", "Messages", "Value"], rows(r.models));
+  table("table", ["Day", "All Claude", "Code value", "Code tokens"], [...r.days].reverse().map(d => [dayName(d.day), d.points.toFixed(1) + "%", usd(d.value), compact(d.tokens)]));
+}
+function drawHistory(r) {
+  const u = r.utilisation, weeks = withDays(r.history), daily = $("span").value === "7";
+  $("verdict").textContent = u.verdict ? VERDICT[u.verdict] : "Too early to say";
+  let why = u.verdict ? `You used ${Math.round(u.average)}% of your weekly allowance on average over the last ${u.weeks} completed weeks with readings.`
+    : `This needs ${u.needed} completed weeks with limit readings. You have ${u.weeks} so far.`;
+  if (u.partial) why += ` ${u.partial} of them had no reading in the final day, so the real figure may be higher.`;
+  if (u.five_hour_high) why += ` You reached 90% of the 5-hour limit in ${u.five_hour_high} of ${u.five_hour_windows} recorded windows in the last 4 weeks.`;
+  $("why").textContent = why;
+  $("usedtitle").textContent = daily ? "Share of your weekly allowance used each day, all Claude apps" : "Weekly allowance used, all Claude apps";
+  if (daily) {  // one weekly bar would say little, so show the days
+    const days = r.days.slice(-7), share = d => d.points.toFixed(1) + "%";
+    legend("usedlegend", []);
+    bars("weekly", days, [{key: "points"}], v => +v.toFixed(1) + "%", d => `${dayName(d.day)}\n${share(d)} of weekly allowance`);
+    table("weektable", ["Day", "Allowance used", "Code value"], [...days].reverse().map(d => [dayName(d.day), share(d), usd(d.value)]));
+  } else {
+  legend("usedlegend", [["Used", "background:var(--accent)"], ["Unused", "background:var(--empty)"], ["This week so far", CURRENT], ...(weeks.some(w => w.unknown) ? [["? No reading", "display:none"]] : [])]);
+  bars("weekly", weeks, [{key: "pct"}, {key: "unused", cls: "unused"}], v => v + "%", w => `Week from ${dayName(w.day)}\n${used(w)}${w.pct === null ? "" : w.current ? "" : " used"}`, {top: 100});
+  table("weektable", ["Week from", "Allowance used", "Code value"], [...weeks].reverse().map(w => [dayName(w.day), used(w), usd(w.value)]));
+  }
+  table("months", ["Month", "Allowance used", "Code value", "Fee unused"], r.months.map(m => [
+    new Date(m.month + "-15T12:00").toLocaleDateString("en", {month: "short", year: "numeric"}) + (m.current ? " (so far)" : ""),
+    m.pct === null ? "–" : Math.round(m.pct) + "%", usd(m.value), m.fee_unused === null || m.current ? "–" : usd(m.fee_unused)]));
+  drawBusy(r.busy);
+}
+function drawBusy(grid) {
+  const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], max = Math.max(...grid.flat());
+  if (!max) { $("busywhy").textContent = ""; $("busy").replaceChildren(el("p", {className: "muted", textContent: "No Claude Code activity in this period"})); return; }
+  const day = grid.findIndex(r => r.includes(max)), hour = grid[day].indexOf(max), hh = h => String(h).padStart(2, "0") + ":00";
+  $("busywhy").textContent = `Messages by hour, for the ${$("span").selectedOptions[0].textContent.toLowerCase()}. Busiest: ${names[day]} ${hh(hour)}, with ${max}. Stronger orange means more.`;
+  const W = $("busy").clientWidth || 420, L = 44, T = 20, cell = (W - L) / 7, h = 16;
+  const s = svg("svg", {viewBox: `0 0 ${W} ${T + h * 24}`, role: "img", "aria-label": $("busywhy").textContent});
+  grid.forEach((row, d) => {
+    const t = svg("text", {x: L + cell * (d + .5), y: 12, "text-anchor": "middle"}); t.textContent = names[d]; s.append(t);
+    row.forEach((n, i) => {
+      const c = svg("rect", {x: L + cell * d + 1, y: T + h * i + 1, width: cell - 2, height: h - 2, rx: 2});
+      c.style.fill = n ? `color-mix(in srgb, var(--accent) ${20 + Math.ceil(n / max * 5) * 16}%, var(--surface))` : "var(--grid)";
+      c.onpointerenter = e => tip(e, `${names[d]} ${hh(i)}\n${n} message${n === 1 ? "" : "s"}`); c.onpointerleave = () => $("tip").hidden = true;
+      s.append(c);
+    });
+  });
+  for (let i = 0; i < 24; i += 3) { const t = svg("text", {x: L - 6, y: T + h * i + 12, "text-anchor": "end"}); t.textContent = hh(i); s.append(t); }
+  $("busy").replaceChildren(s);
+}
+function drawMoney(r) {
+  const m = r.money, fee = m.fee, weeks = withDays(r.recent), current = r.history.at(-1), n = k => `${k} completed week${k === 1 ? "" : "s"}`;
+  const value = m.code_month === undefined ? "" : `Claude Code alone would cost about ${usd(m.code_month)} a month through the API`;
+  const V = {code: ["Yes, on Claude Code alone", `${value}, more than the ${usd(fee?.monthly || 0)} you pay.`],
+    total: ["Probably, once app use is counted", `${value}. With the Claude app estimated at ${usd(m.app_month || 0)}, that's more than the ${usd(fee?.monthly || 0)} you pay.`],
+    api: ["Probably not at the moment", `${value}, plus a rough ${usd(m.app_month || 0)} for the Claude app. You pay ${usd(fee?.monthly || 0)}.`],
+    unknown: ["Not from Claude Code alone", `${value}, against ${usd(fee?.monthly || 0)} for your plan. App use will be included after a little more Claude Code use.`]};
+  const [title, why] = m.verdict ? V[m.verdict] : fee ? ["Too early to say", "This needs a completed week of history."] : ["Add your plan price", "Then you can see what unused allowance costs you."];
+  $("moneyverdict").textContent = title; $("moneywhy").textContent = why + (m.verdict && m.provisional ? " Based on this week's pace, so it will change." : "");
+  const f = $("plan");
+  if (fee && !f.contains(document.activeElement)) { f.amount.value = fee.monthly; }
+  const tile = (label, v, note) => el("div", {className: "card"}, el("h2", {textContent: label}), el("p", {className: "mid", textContent: v}), el("p", {className: "muted", textContent: note}));
+  const basis = m.provisional ? "Based on this week's pace so far." : `Averaged over ${n(m.weeks)}.`;
+  const high = m.partial ? " Some weeks had no reading in the final day, so this may be too high." : "";
+  const rough = m.early ? "Early estimate, could be well off." : "Estimate.";
+  const wait = `Learning what 1% of your limit is worth: ${Math.floor(m.points)} of ${m.points_needed} steps seen. Appears by itself as you use Claude Code.`;
+  $("tiles").replaceChildren(
+    m.fee_unused_month !== undefined ? tile("Subscription unused", usd(m.fee_unused_month) + " a month", `${Math.round(m.unused_pct)}% of your allowance unused. ${basis}${high}`)
+      : tile("Subscription unused", "–", fee ? "Appears by itself about a day into your week." : "Add your plan price above."),
+    m.extra_month !== undefined ? tile("Extra work available", "About " + usd(m.extra_month) + " a month", `${rough} API price of the allowance you didn't use. Only a loss if you had work for it.`)
+      : tile("Extra work available", "–", wait),
+    tile("Claude Code at API prices", m.code_month === undefined ? "–" : usd(m.code_month) + " a month", m.code_month === undefined ? "Appears by itself about a day into your week." : "From real token counts. " + (m.weeks || m.provisional ? basis : "Averaged over recent weeks.")),
+    m.app_month !== undefined ? tile("Claude app at API prices", "About " + usd(m.app_month) + " a month", `${rough} ${basis}` + (m.app_tokens_month ? ` Very roughly ${compact(m.app_tokens_month)} tokens, if the app uses the same mix as Claude Code.` : ""))
+      : tile("Claude app at API prices", "–", wait));
+  const est = m.rate !== null;
+  legend("moneylegend", [["Claude Code", "background:var(--accent)"], ...(est ? [["Claude app (estimate)", "background:var(--second)"]] : []), ["Claude Code this week so far", CURRENT],
+    ...(fee ? [[`Your plan, ${usd(fee.weekly)} a week`, "height:0;border-top:2px dashed var(--text);border-radius:0;width:16px;vertical-align:middle"]] : [])]);
+  bars("moneychart", weeks, [{key: "value"}, {key: "app_value", cls: "second"}], dollarAxis,
+    w => `Week from ${dayName(w.day)}${w.current ? ", so far" : ""}\nClaude Code ${usd(w.value)}${w.app_value === null ? "" : `\nClaude app about ${usd(w.app_value)}`}`,
+    fee ? {line: {value: fee.weekly}} : {});
+  table("moneytable", ["Week from", "Claude Code", "App (estimate)", "Fee unused"], [...weeks].reverse().map(w => [dayName(w.day) + (w.current ? " (so far)" : ""), usd(w.value),
+    w.app_value === null ? "–" : usd(w.app_value), w.fee_unused === null ? "–" : (w.partial ? "Up to " : "") + usd(w.fee_unused)]));
+}
+
+const TABS = {now: drawNow, history: drawHistory, money: drawMoney};
+let tab = "now", report = null, drawn = "";
+function draw() {
+  if (!report) return;
+  $("limits").replaceChildren(...report.limits.map(l => limitCard(l, report)));
+  const {now, limits, split, ...rest} = report, key = JSON.stringify([tab, $("span").value, rest, innerWidth]);
+  if (key === drawn) return;  // keep hover and focus when nothing changed
+  drawn = key; $("tip").hidden = true;
+  TABS[tab](report);
+}
+function show(name, focus) {
+  tab = TABS[name] ? name : "now";
+  for (const t of Object.keys(TABS)) {
+    const b = $("tab-" + t), on = t === tab;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; $(t).hidden = !on;
+    if (on && focus) b.focus();
+  }
+  history.replaceState(null, "", "#" + tab); draw();
+}
+for (const t of Object.keys(TABS)) {
+  $("tab-" + t).onclick = () => show(t);
+  $("tab-" + t).onkeydown = e => {
+    const names = Object.keys(TABS), move = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+    if (move) show(names[(names.indexOf(t) + move + names.length) % names.length], true);
+  };
+}
+async function load() {
+  try {
+    const res = await fetch(`/api/report?days=${$("days").value}&span=${$("span").value}`);
+    if (!res.ok) throw new Error();
+    report = await res.json();
+  } catch { $("status").textContent = "Can't reach the tracker. Is it still running?"; return; }
+  $("status").textContent = "Updated " + new Date().toLocaleTimeString("en", {hour: "numeric", minute: "2-digit"});
+  draw();
+}
+$("theme").value = document.documentElement.dataset.theme || "system";
+$("theme").onchange = e => {
+  const t = e.target.value, root = document.documentElement;
+  if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+  try { if (t === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", t); } catch {}
+};
+$("days").onchange = $("span").onchange = load;
+let resizing; onresize = () => { clearTimeout(resizing); resizing = setTimeout(draw, 200); };
+async function save(e, url, message, done) {
+  e.preventDefault();
+  const f = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, v === "" ? null : v]));
+  try {
+    const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(f)});
+    $(message).textContent = res.ok ? done : (await res.json()).error;
+    if (res.ok) load();
+  } catch { $(message).textContent = "Couldn't save. Is the tracker still running?"; }
+}
+$("plan").onsubmit = e => save(e, "/api/plan", "planmsg", "Price saved.");
+// Refresh once a minute, and only while the page is actually visible.
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+show(location.hash.slice(1)); load();
+</script>
+</body>
+</html>

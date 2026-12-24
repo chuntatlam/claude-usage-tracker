@@ -1,0 +1,2 @@
+# No third-party packages are needed: the tracker uses only Python's standard library.
+# If you add a package, list it here and run: uv pip install -r requirements.txt
